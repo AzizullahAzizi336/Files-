@@ -25,9 +25,14 @@ jobs:
           python3 - <<'PY'
           p = 'lib/main.dart'
           s = open(p).read()
-          imp = "import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';\\n"
-          if imp not in s:
-              s = imp + s
+          imp = "import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';" + chr(10)
+          if "photo_manager_image_provider.dart" not in s:
+              lines = s.splitlines(True)
+              i = 0
+              while i < len(lines) and (lines[i].startswith('//') or not lines[i].strip()):
+                  i += 1
+              lines.insert(i, imp)
+              s = ''.join(lines)
           old = "if (ts.length < 2) return m.showSnackBar(const SnackBar(content: Text('Add at least 2 tracks')));"
           new = "if (ts.length < 2) { m.showSnackBar(const SnackBar(content: Text('Add at least 2 tracks'))); return; }"
           if old not in s:
