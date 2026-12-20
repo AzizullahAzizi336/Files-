@@ -19,6 +19,23 @@ jobs:
           channel: stable
       - name: Extract app source
         run: unzip -q azize_manager.zip
+      - name: Patch Flutter source compatibility
+        working-directory: azize_manager
+        run: |
+          python3 - <<'PY'
+          p = 'lib/main.dart'
+          s = open(p).read()
+          imp = "import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';\\n"
+          if imp not in s:
+              s = imp + s
+          old = "if (ts.length < 2) return m.showSnackBar(const SnackBar(content: Text('Add at least 2 tracks')));"
+          new = "if (ts.length < 2) { m.showSnackBar(const SnackBar(content: Text('Add at least 2 tracks'))); return; }"
+          if old not in s:
+              raise SystemExit('Could not locate the audio-mixer return statement; stopping safely.')
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          PY
+          flutter pub add photo_manager_image_provider
       - name: Create Android project shell
         working-directory: azize_manager
         run: |
