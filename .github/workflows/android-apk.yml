@@ -50,10 +50,15 @@ jobs:
       - name: Configure Android permissions and app label
         working-directory: azize_manager
         run: |
-          sed -i 's/flutter.minSdkVersion/24/g' android/app/build.gradle*
           python3 - <<'PY'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p).read()
+          from pathlib import Path
+          for p in Path('android/app').glob('build.gradle*'):
+              s = p.read_text()
+              s = s.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+              s = s.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
+              p.write_text(s)
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
           permissions = ''.join(
               '<uses-permission android:name="android.permission.%s"/>\\n' % item
               for item in [
@@ -65,7 +70,7 @@ jobs:
           )
           s = s.replace('<application', permissions + '<application android:requestLegacyExternalStorage="true" android:usesCleartextTraffic="true"', 1)
           s = s.replace('android:label="azize_manager"', 'android:label="AZIZE Manager"')
-          open(p, 'w').write(s)
+          p.write_text(s)
           PY
       - name: Resolve Flutter packages
         working-directory: azize_manager
