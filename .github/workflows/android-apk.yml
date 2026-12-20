@@ -75,6 +75,25 @@ jobs:
       - name: Resolve Flutter packages
         working-directory: azize_manager
         run: flutter pub get
+      - name: Align Android SDK for all Flutter plugins
+        working-directory: azize_manager
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          changed = []
+          for p in root.glob('*/android/build.gradle*'):
+              s = p.read_text()
+              updated = s.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+              updated = updated.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
+              if updated != s:
+                  p.write_text(updated)
+                  changed.append(str(p))
+          print('Updated plugin Android compileSdk files:', len(changed))
+          for item in changed:
+              print(item)
+          PY
       - name: Generate launcher icons
         working-directory: azize_manager
         run: dart run flutter_launcher_icons
