@@ -79,7 +79,6 @@ jobs:
         working-directory: azize_manager
         run: |
           python3 - <<'PY'
-          import re
           from pathlib import Path
           roots = [Path.home() / '.pub-cache', Path('.dart_tool')]
           files = set()
@@ -88,31 +87,38 @@ jobs:
                   files.update(base.rglob('build.gradle'))
                   files.update(base.rglob('build.gradle.kts'))
           changed = []
+          remaining = []
           for p in sorted(files):
               try:
                   original = p.read_text()
               except (OSError, UnicodeDecodeError):
                   continue
-              updated = original
-              updated = re.sub(r'(compileSdkVersion\\s*(?:=\\s*)?)\\d+', r'\\g<1>36', updated)
-              updated = re.sub(r'(compileSdk\\s*=\\s*)\\d+', r'\\g<1>36', updated)
-              updated = re.sub(r'(compileSdk\\s+)\\d+', r'\\g<1>36', updated)
-              updated = updated.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
-              updated = updated.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
-              updated = updated.replace('compileSdk flutter.compileSdkVersion', 'compileSdk 36')
+              lines = []
+              for line in original.splitlines(keepends=True):
+                  stripped = line.strip()
+                  if stripped.startswith(('compileSdk ', 'compileSdk=', 'compileSdk =', 'compileSdkVersion ', 'compileSdkVersion=')):
+                      line = line.replace('flutter.compileSdkVersion', '36')
+                      line = line.replace('compileSdkVersion 34', 'compileSdkVersion 36')
+                      line = line.replace('compileSdkVersion = 34', 'compileSdkVersion = 36')
+                      line = line.replace('compileSdk 34', 'compileSdk 36')
+                      line = line.replace('compileSdk = 34', 'compileSdk = 36')
+                      line = line.replace('compileSdk=34', 'compileSdk=36')
+                      line = line.replace('compileSdkVersion=34', 'compileSdkVersion=36')
+                  lines.append(line)
+              updated = ''.join(lines)
               if updated != original:
                   p.write_text(updated)
                   changed.append(str(p))
-          remaining = []
-          for p in files:
-              try:
-                  content = p.read_text()
-              except (OSError, UnicodeDecodeError):
-                  continue
-              if re.search(r'\\bcompileSdk(?:Version)?\\s*(?:=\\s*)?(?:34|flutter\\.compileSdkVersion)\\b', content):
-                  remaining.append(str(p))
+              for line in updated.splitlines():
+                  stripped = line.strip()
+                  if stripped.startswith(('compileSdk ', 'compileSdk=', 'compileSdk =', 'compileSdkVersion ', 'compileSdkVersion=')) and ('34' in stripped or 'flutter.compileSdkVersion' in stripped):
+                      remaining.append(f'{p}: {stripped}')
           print('Patched Gradle files:', len(changed))
           print('Remaining old SDK declarations:', remaining)
+          picker = [p for p in files if 'file_picker' in str(p) and p.name in ('build.gradle', 'build.gradle.kts')]
+          for p in picker:
+              print('FILE_PICKER_GRADLE:', p)
+              print(p.read_text())
           if remaining:
               raise SystemExit('Some plugin Gradle files still use an old compileSdk')
           PY
