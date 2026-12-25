@@ -79,36 +79,37 @@ jobs:
         working-directory: azize_manager
         run: |
           python3 - <<'PY'
-          import json, re
+          import re
           from pathlib import Path
-          from urllib.parse import urlparse, unquote
-          config = json.loads(Path('.dart_tool/package_config.json').read_text())
+          roots = [Path.home() / '.pub-cache', Path('.dart_tool')]
+          files = set()
+          for base in roots:
+              if base.exists():
+                  files.update(base.rglob('build.gradle'))
+                  files.update(base.rglob('build.gradle.kts'))
           changed = []
-          for package in config['packages']:
-              uri = package.get('rootUri', '')
-              parsed = urlparse(uri)
-              if parsed.scheme == 'file':
-                  root = Path(unquote(parsed.path))
-              else:
-                  root = (Path('.dart_tool') / uri).resolve()
-              android = root / 'android'
-              if not android.is_dir():
+          for p in sorted(files):
+              try:
+                  original = p.read_text()
+              except (OSError, UnicodeDecodeError):
                   continue
-              for p in list(android.glob('build.gradle')) + list(android.glob('build.gradle.kts')):
-                  s = p.read_text()
-                  updated = re.sub(r'compileSdkVersion\\s+\\d+', 'compileSdkVersion 36', s)
-                  updated = re.sub(r'compileSdk\\s*=\\s*\\d+', 'compileSdk = 36', updated)
-                  updated = updated.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
-                  updated = updated.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
-                  if updated != s:
-                      p.write_text(updated)
-                      changed.append(str(p))
-          print('Patched plugin Android build files:', len(changed))
-          for path in changed:
-              print(path)
+              updated = original
+              updated = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', updated)
+              updated = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', updated)
+              updated = updated.replace('compileSdkVersion flutter.compileSdkVersion', 'compileSdkVersion 36')
+              updated = updated.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 36')
+              if updated != original:
+                  p.write_text(updated)
+                  changed.append(str(p))
+          picker = [p for p in files if 'file_picker' in str(p) and p.name in ('build.gradle', 'build.gradle.kts')]
+          print('Patched Gradle files:', len(changed))
+          print('file_picker Gradle files:', [str(p) for p in picker])
+          for p in picker:
+              content = p.read_text()
+              print(content)
+              if re.search(r'compileSdkVersion\s+34|compileSdk\s*=\s*34', content):
+                  raise SystemExit('file_picker compileSdk is still 34; refusing to continue')
           PY
-          echo "---- Verify file_picker compileSdk ----"
-          grep -R -nE 'compileSdk(Version)?[ =]+(34|flutter.compileSdkVersion)' "$(dirname "$(find "$HOME" -path '*file_picker*/android/build.gradle*' -print -quit)")" || true
       - name: Generate launcher icons
         working-directory: azize_manager
         run: dart run flutter_launcher_icons
